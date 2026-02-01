@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="vi" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ôn tập Oxide - Trò chơi ghép thẻ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="/_sdk/data_sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+  <style>
+    body {
+      box-sizing: border-box;
+      font-family: 'Nunito', sans-serif;
+    }
+    
+    .card {
+      transition: all 0.3s ease;
+      cursor: pointer;
+    }
+    
+    .card:hover:not(.selected):not(.matched) {
+      transform: translateY(-4px);
+      box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+    }
+    
+    .card.selected {
+      transform: scale(1.05);
+      box-shadow: 0 0 0 3px #fbbf24, 0 8px 25px rgba(0,0,0,0.2);
+    }
+    
+    .card.matched {
+      opacity: 0.6;
+      pointer-events: none;
+    }
+    
+    .card.correct {
+      animation: correctPulse 0.5s ease;
+    }
+    
+    .card.wrong {
+      animation: wrongShake 0.5s ease;
+    }
+    
+    @keyframes correctPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.1); background-color: #86efac; }
+    }
+    
+    @keyframes wrongShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-10px); background-color: #fca5a5; }
+      75% { transform: translateX(10px); background-color: #fca5a5; }
+    }
+    
+    .fade-in {
+      animation: fadeIn 0.5s ease;
+    }
+    
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    
+    .leaderboard-row {
+      animation: slideIn 0.3s ease;
+    }
+    
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(-20px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    
+    .timer-warning {
+      animation: pulse 1s infinite;
+    }
+    
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+    
+    .confetti {
+      position: fixed;
+      pointer-events: none;
+      z-index: 100;
+    }
+  </style>
+  <style>@view-transition { navigation: auto; }</style>
+ </head>
+ <body class="h-full bg-gradient-to-br from-indigo-100 via-purple-50 to-pink-100 overflow-auto">
+  <div id="app" class="w-full min-h-full p-4 md:p-6"><!-- Login Screen -->
+   <div id="login-screen" class="max-w-md mx-auto pt-8 fade-in">
+    <div class="bg-white rounded-3xl shadow-2xl p-8 border-4 border-indigo-200">
+     <div class="text-center mb-8">
+      <div class="text-6xl mb-4">
+       🧪
+      </div>
+      <h1 id="game-title" class="text-2xl md:text-3xl font-extrabold text-indigo-700 mb-2">Ôn tập Oxide</h1>
+      <p id="instruction-text" class="text-gray-600">Ghép công thức với tên gọi đúng</p>
+     </div>
+     <div class="space-y-4">
+      <div><label class="block text-sm font-semibold text-gray-700 mb-2" for="student-name">👤 Họ và tên</label> <input type="text" id="student-name" class="w-full px-4 py-3 rounded-xl border-2 border-indigo-200 focus:border-indigo-500 focus:outline-none text-lg" placeholder="Nhập họ tên của bạn">
+      </div>
+      <div><label class="block text-sm font-semibold text-gray-700 mb-2" for="class-name">🏫 Lớp</label> <input type="text" id="class-name" class="w-full px-4 py-3 rounded-xl border-2 border-indigo-200 focus:border-indigo-500 focus:outline-none text-lg" placeholder="Ví dụ: 8A1">
+      </div><button id="start-btn" class="w-full bg-gradient-to-r from-indigo-500 to-purple-500 text-white font-bold py-4 rounded-xl text-lg hover:from-indigo-600 hover:to-purple-600 transition-all shadow-lg hover:shadow-xl mt-6"> 🚀 Bắt đầu chơi </button>
+      <p id="login-error" class="text-red-500 text-center text-sm hidden">Vui lòng nhập đầy đủ thông tin!</p>
+     </div>
+     <div class="mt-8 p-4 bg-indigo-50 rounded-xl">
+      <h3 class="font-bold text-indigo-700 mb-2">📋 Luật chơi:</h3>
+      <ul class="text-sm text-gray-600 space-y-1">
+       <li>• Chọn 1 thẻ công thức (hồng) và 1 thẻ tên gọi (xanh)</li>
+       <li>• Ghép đúng: <span class="text-green-600 font-bold">+10 điểm</span></li>
+       <li>• Ghép sai: <span class="text-red-600 font-bold">-5 điểm</span></li>
+       <li>• Thời gian tối đa: <span class="font-bold">5 phút</span></li>
+      </ul>
+     </div>
+    </div>
+   </div><!-- Game Screen -->
+   <div id="game-screen" class="hidden max-w-6xl mx-auto"><!-- Header -->
+    <div class="bg-white rounded-2xl shadow-xl p-4 mb-6 flex flex-wrap items-center justify-between gap-4">
+     <div class="flex items-center gap-4">
+      <div class="text-2xl">
+       👤
+      </div>
+      <div>
+       <p id="player-name" class="font-bold text-indigo-700"></p>
+       <p id="player-class" class="text-sm text-gray-500"></p>
+      </div>
+     </div>
+     <div class="flex items-center gap-6">
+      <div class="text-center">
+       <p class="text-sm text-gray-500">Điểm số</p>
+       <p id="score" class="text-2xl font-extrabold text-indigo-600">0</p>
+      </div>
+      <div class="text-center">
+       <p class="text-sm text-gray-500">Tiến độ</p>
+       <p id="progress" class="text-2xl font-extrabold text-purple-600">0/10</p>
+      </div>
+      <div class="text-center">
+       <p class="text-sm text-gray-500">Thời gian</p>
+       <p id="timer" class="text-2xl font-extrabold text-pink-600">05:00</p>
+      </div>
+     </div><button id="submit-btn" class="bg-gradient-to-r from-green-500 to-emerald-500 text-white font-bold px-6 py-3 rounded-xl hover:from-green-600 hover:to-emerald-600 transition-all shadow-lg"> 📤 Nộp bài </button>
+    </div><!-- Game Board -->
+    <div class="grid md:grid-cols-2 gap-6"><!-- Formula Cards (Pink) -->
+     <div class="bg-white rounded-2xl shadow-xl p-4">
+      <h2 class="text-center font-bold text-pink-600 mb-4 text-lg">🔬 Công thức hóa học</h2>
+      <div id="formula-cards" class="grid grid-cols-2 gap-3">
+      </div>
+     </div><!-- Name Cards (Blue) -->
+     <div class="bg-white rounded-2xl shadow-xl p-4">
+      <h2 class="text-center font-bold text-blue-600 mb-4 text-lg">📝 Tên gọi</h2>
+      <div id="name-cards" class="grid grid-cols-2 gap-3">
+      </div>
+     </div>
+    </div>
+   </div><!-- Result Screen -->
+   <div id="result-screen" class="hidden max-w-4xl mx-auto pt-8 fade-in">
+    <div class="bg-white rounded-3xl shadow-2xl p-8 border-4 border-yellow-200">
+     <div class="text-center mb-8">
+      <div id="result-emoji" class="text-7xl mb-4">
+       🎉
+      </div>
+      <h2 class="text-3xl font-extrabold text-indigo-700 mb-2">Kết quả</h2>
+      <p id="result-name" class="text-xl text-gray-600"></p>
+     </div>
+     <div class="grid grid-cols-2 gap-4 mb-8">
+      <div class="bg-gradient-to-br from-indigo-100 to-indigo-200 rounded-2xl p-6 text-center">
+       <p class="text-sm text-indigo-600 mb-1">Điểm số</p>
+       <p id="final-score" class="text-4xl font-extrabold text-indigo-700">0</p>
+      </div>
+      <div class="bg-gradient-to-br from-pink-100 to-pink-200 rounded-2xl p-6 text-center">
+       <p class="text-sm text-pink-600 mb-1">Thời gian</p>
+       <p id="final-time" class="text-4xl font-extrabold text-pink-700">00:00</p>
+      </div>
+     </div><button id="play-again-btn" class="w-full bg-gradient-to-r from-indigo-500 to-purple-500 text-white font-bold py-4 rounded-xl text-lg hover:from-indigo-600 hover:to-purple-600 transition-all shadow-lg mb-6"> 🔄 Chơi lại </button> <!-- Leaderboard -->
+     <div class="bg-gradient-to-br from-yellow-50 to-orange-50 rounded-2xl p-6">
+      <h3 class="text-xl font-bold text-orange-600 mb-4 text-center">🏆 Bảng xếp hạng</h3>
+      <div id="leaderboard" class="space-y-2 max-h-80 overflow-y-auto">
+       <p class="text-center text-gray-500">Đang tải...</p>
+      </div>
+     </div>
+    </div>
+   </div>
+  </div>
+  <script>
+    // Game Data
+    const oxideData = [
+      { formula: 'Na₂O', name: 'Sodium oxide' },
+      { formula: 'BaO', name: 'Barium oxide' },
+      { formula: 'ZnO', name: 'Zinc oxide' },
+      { formula: 'Al₂O₃', name: 'Aluminium oxide' },
+      { formula: 'CO₂', name: 'Carbon dioxide' },
+      { formula: 'SO₂', name: 'Sulfur dioxide' },
+      { formula: 'P₂O₅', name: 'Diphosphorus pentoxide' },
+      { formula: 'FeO', name: 'Iron(II) oxide' },
+      { formula: 'CO', name: 'Carbon monoxide' },
+      { formula: 'NO', name: 'Nitrogen monoxide' }
+    ];
+    
+    // Game State
+    let gameState = {
+      studentName: '',
+      className: '',
+      score: 0,
+      matched: 0,
+      selectedFormula: null,
+      selectedName: null,
+      matchedPairs: [],
+      timeRemaining: 300,
+      timerInterval: null,
+      gameStartTime: null,
+      isSubmitting: false
+    };
+    
+    let leaderboardData = [];
+    
+    // Config
+    const defaultConfig = {
+      game_title: 'Ôn tập Oxide',
+      instruction_text: 'Ghép công thức với tên gọi đúng'
+    };
+    
+    let config = { ...defaultConfig };
+    
+    // Shuffle array
+    function shuffle(array) {
+      const arr = [...array];
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+    
+    // Format time
+    function formatTime(seconds) {
+      const mins = Math.floor(seconds / 60);
+      const secs = seconds % 60;
+      return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    }
+    
+    // Update UI from config
+    function updateUI() {
+      document.getElementById('game-title').textContent = config.game_title || defaultConfig.game_title;
+      document.getElementById('instruction-text').textContent = config.instruction_text || defaultConfig.instruction_text;
+    }
+    
+    // Initialize game board
+    function initGameBoard() {
+      const formulaContainer = document.getElementById('formula-cards');
+      const nameContainer = document.getElementById('name-cards');
+      
+      formulaContainer.innerHTML = '';
+      nameContainer.innerHTML = '';
+      
+      const shuffledFormulas = shuffle(oxideData);
+      const shuffledNames = shuffle(oxideData);
+      
+      shuffledFormulas.forEach((item, index) => {
+        const card = document.createElement('div');
+        card.className = 'card bg-gradient-to-br from-pink-200 to-pink-300 rounded-xl p-4 text-center shadow-md';
+        card.dataset.type = 'formula';
+        card.dataset.formula = item.formula;
+        card.dataset.index = index;
+        card.innerHTML = `
+          <p class="text-lg md:text-xl font-bold text-pink-800">${item.formula}</p>
+        `;
+        card.addEventListener('click', () => selectCard(card, 'formula', item.formula));
+        formulaContainer.appendChild(card);
+      });
+      
+      shuffledNames.forEach((item, index) => {
+        const card = document.createElement('div');
+        card.className = 'card bg-gradient-to-br from-blue-200 to-blue-300 rounded-xl p-4 text-center shadow-md';
+        card.dataset.type = 'name';
+        card.dataset.name = item.name;
+        card.dataset.formula = item.formula;
+        card.dataset.index = index;
+        card.innerHTML = `
+          <p class="text-sm md:text-base font-semibold text-blue-800">${item.name}</p>
+        `;
+        card.addEventListener('click', () => selectCard(card, 'name', item.formula));
+        nameContainer.appendChild(card);
+      });
+    }
+    
+    // Select card
+    function selectCard(card, type, value) {
+      if (card.classList.contains('matched')) return;
+      
+      if (type === 'formula') {
+        document.querySelectorAll('#formula-cards .card').forEach(c => c.classList.remove('selected'));
+        card.classList.add('selected');
+        gameState.selectedFormula = { element: card, value };
+      } else {
+        document.querySelectorAll('#name-cards .card').forEach(c => c.classList.remove('selected'));
+        card.classList.add('selected');
+        gameState.selectedName = { element: card, value };
+      }
+      
+      // Check match
+      if (gameState.selectedFormula && gameState.selectedName) {
+        checkMatch();
+      }
+    }
+    
+    // Check match
+    function checkMatch() {
+      const formulaCard = gameState.selectedFormula.element;
+      const nameCard = gameState.selectedName.element;
+      const formulaValue = gameState.selectedFormula.value;
+      const nameValue = gameState.selectedName.value;
+      
+      if (formulaValue === nameValue) {
+        // Correct match
+        gameState.score += 10;
+        gameState.matched++;
+        gameState.matchedPairs.push(formulaValue);
+        
+        formulaCard.classList.add('correct', 'matched');
+        nameCard.classList.add('correct', 'matched');
+        
+        setTimeout(() => {
+          formulaCard.classList.remove('correct');
+          nameCard.classList.remove('correct');
+        }, 500);
+        
+      } else {
+        // Wrong match
+        gameState.score = Math.max(0, gameState.score - 5);
+        
+        formulaCard.classList.add('wrong');
+        nameCard.classList.add('wrong');
+        
+        setTimeout(() => {
+          formulaCard.classList.remove('wrong', 'selected');
+          nameCard.classList.remove('wrong', 'selected');
+        }, 500);
+      }
+      
+      // Update display
+      document.getElementById('score').textContent = gameState.score;
+      document.getElementById('progress').textContent = `${gameState.matched}/10`;
+      
+      // Reset selection
+      gameState.selectedFormula = null;
+      gameState.selectedName = null;
+      
+      // Check win
+      if (gameState.matched === 10) {
+        endGame();
+      }
+    }
+    
+    // Start timer
+    function startTimer() {
+      gameState.gameStartTime = Date.now();
+      gameState.timerInterval = setInterval(() => {
+        gameState.timeRemaining--;
+        
+        const timerEl = document.getElementById('timer');
+        timerEl.textContent = formatTime(gameState.timeRemaining);
+        
+        if (gameState.timeRemaining <= 60) {
+          timerEl.classList.add('timer-warning', 'text-red-600');
+        }
+        
+        if (gameState.timeRemaining <= 0) {
+          endGame();
+        }
+      }, 1000);
+    }
+    
+    // End game
+    async function endGame() {
+      if (gameState.isSubmitting) return;
+      gameState.isSubmitting = true;
+      
+      clearInterval(gameState.timerInterval);
+      
+      const timeUsed = 300 - gameState.timeRemaining;
+      
+      // Save result
+      if (window.dataSdk) {
+        const result = await window.dataSdk.create({
+          student_name: gameState.studentName,
+          class_name: gameState.className,
+          score: gameState.score,
+          time_seconds: timeUsed,
+          completed_at: new Date().toISOString()
+        });
+        
+        if (!result.isOk) {
+          console.error('Failed to save result');
+        }
+      }
+      
+      // Show result
+      showResult(timeUsed);
+    }
+    
+    // Show result
+    function showResult(timeUsed) {
+      document.getElementById('game-screen').classList.add('hidden');
+      document.getElementById('result-screen').classList.remove('hidden');
+      
+      document.getElementById('result-name').textContent = `${gameState.studentName} - ${gameState.className}`;
+      document.getElementById('final-score').textContent = gameState.score;
+      document.getElementById('final-time').textContent = formatTime(timeUsed);
+      
+      // Set emoji based on score
+      const emoji = gameState.score >= 80 ? '🏆' : gameState.score >= 50 ? '🎉' : '💪';
+      document.getElementById('result-emoji').textContent = emoji;
+      
+      renderLeaderboard();
+    }
+    
+    // Render leaderboard
+    function renderLeaderboard() {
+      const container = document.getElementById('leaderboard');
+      
+      if (leaderboardData.length === 0) {
+        container.innerHTML = '<p class="text-center text-gray-500">Chưa có dữ liệu xếp hạng</p>';
+        return;
+      }
+      
+      // Sort by score (desc) then time (asc)
+      const sorted = [...leaderboardData].sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        return a.time_seconds - b.time_seconds;
+      });
+      
+      container.innerHTML = sorted.slice(0, 20).map((item, index) => {
+        const medal = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : `${index + 1}.`;
+        const bgColor = index < 3 ? 'bg-yellow-100' : 'bg-white';
+        
+        return `
+          <div class="leaderboard-row ${bgColor} rounded-xl p-3 flex items-center justify-between shadow-sm" style="animation-delay: ${index * 0.05}s">
+            <div class="flex items-center gap-3">
+              <span class="text-xl font-bold w-8">${medal}</span>
+              <div>
+                <p class="font-semibold text-gray-800">${item.student_name}</p>
+                <p class="text-xs text-gray-500">${item.class_name}</p>
+              </div>
+            </div>
+            <div class="text-right">
+              <p class="font-bold text-indigo-600">${item.score} điểm</p>
+              <p class="text-xs text-gray-500">${formatTime(item.time_seconds)}</p>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+    
+    // Reset game
+    function resetGame() {
+      gameState = {
+        studentName: '',
+        className: '',
+        score: 0,
+        matched: 0,
+        selectedFormula: null,
+        selectedName: null,
+        matchedPairs: [],
+        timeRemaining: 300,
+        timerInterval: null,
+        gameStartTime: null,
+        isSubmitting: false
+      };
+      
+      document.getElementById('student-name').value = '';
+      document.getElementById('class-name').value = '';
+      document.getElementById('result-screen').classList.add('hidden');
+      document.getElementById('game-screen').classList.add('hidden');
+      document.getElementById('login-screen').classList.remove('hidden');
+    }
+    
+    // Start game
+    function startGame() {
+      const name = document.getElementById('student-name').value.trim();
+      const className = document.getElementById('class-name').value.trim();
+      
+      if (!name || !className) {
+        document.getElementById('login-error').classList.remove('hidden');
+        return;
+      }
+      
+      document.getElementById('login-error').classList.add('hidden');
+      
+      gameState.studentName = name;
+      gameState.className = className;
+      gameState.score = 0;
+      gameState.matched = 0;
+      gameState.timeRemaining = 300;
+      gameState.isSubmitting = false;
+      
+      document.getElementById('player-name').textContent = name;
+      document.getElementById('player-class').textContent = className;
+      document.getElementById('score').textContent = '0';
+      document.getElementById('progress').textContent = '0/10';
+      document.getElementById('timer').textContent = '05:00';
+      document.getElementById('timer').classList.remove('timer-warning', 'text-red-600');
+      
+      initGameBoard();
+      
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('game-screen').classList.remove('hidden');
+      
+      startTimer();
+    }
+    
+    // Data handler
+    const dataHandler = {
+      onDataChanged(data) {
+        leaderboardData = data;
+        if (!document.getElementById('result-screen').classList.contains('hidden')) {
+          renderLeaderboard();
+        }
+      }
+    };
+    
+    // Element handler
+    const elementHandler = {
+      defaultConfig,
+      onConfigChange: async (newConfig) => {
+        config = { ...defaultConfig, ...newConfig };
+        updateUI();
+      },
+      mapToCapabilities: (cfg) => ({
+        recolorables: [],
+        borderables: [],
+        fontEditable: undefined,
+        fontSizeable: undefined
+      }),
+      mapToEditPanelValues: (cfg) => new Map([
+        ['game_title', cfg.game_title || defaultConfig.game_title],
+        ['instruction_text', cfg.instruction_text || defaultConfig.instruction_text]
+      ])
+    };
+    
+    // Initialize
+    async function init() {
+      if (window.elementSdk) {
+        await window.elementSdk.init(elementHandler);
+        config = { ...defaultConfig, ...window.elementSdk.config };
+      }
+      
+      if (window.dataSdk) {
+        const result = await window.dataSdk.init(dataHandler);
+        if (!result.isOk) {
+          console.error('Failed to init data SDK');
+        }
+      }
+      
+      updateUI();
+      
+      // Event listeners
+      document.getElementById('start-btn').addEventListener('click', startGame);
+      document.getElementById('submit-btn').addEventListener('click', endGame);
+      document.getElementById('play-again-btn').addEventListener('click', resetGame);
+      
+      // Enter key support
+      document.getElementById('class-name').addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') startGame();
+      });
+    }
+    
+    init();
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9c6df37873b94e49',t:'MTc2OTkxMjIzMi4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
